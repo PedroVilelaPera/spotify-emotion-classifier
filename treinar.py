@@ -14,33 +14,29 @@ from sklearn.metrics import (
     roc_auc_score, confusion_matrix, ConfusionMatrixDisplay
 )
 
-# ==============================================================================
-# 1. DOWNLOAD E CARREGAMENTO DA BASE DE DADOS (KAGGLE)
-# ==============================================================================
+# Download e carregamento dos dados
 print("Baixando/localizando dataset no Kaggle...")
 path = kagglehub.dataset_download("devdope/200k-spotify-songs-light-dataset")
 
-# Monta o caminho completo até o arquivo CSV dentro da pasta baixada
+# Monta o caminho do arquivo CSV
 caminho_csv = os.path.join(path, "light_spotify_dataset.csv")
 df = pd.read_csv(caminho_csv)
 
 print(f"Dataset carregado com sucesso! Total inicial: {df.shape[0]} linhas e {df.shape[1]} colunas.")
 
-# ==============================================================================
-# 2. LIMPEZA DE DADOS (FASE 1 DO EDITAL)
-# ==============================================================================
-# 2.1 Remover linhas duplicadas exatas
+# Limpeza dos dados
+# Remove linhas duplicadas
 antes_dup = len(df)
 df = df.drop_duplicates()
 print(f"Linhas duplicadas removidas: {antes_dup - len(df)}")
 
-# 2.2 Filtrar apenas as 6 emoções válidas (removendo ruídos como 'True', 'pink', 'thirst')
+# Mantém apenas as emoções válidas
 emocoes_validas = ['joy', 'sadness', 'anger', 'love', 'fear', 'surprise']
 antes_filtro = len(df)
 df = df[df['emotion'].isin(emocoes_validas)].copy()
 print(f"Linhas com emoções inválidas removidas: {antes_filtro - len(df)}")
 
-# 2.3 Selecionar apenas as 11 colunas úteis (features) + a coluna alvo (emotion)
+# Seleciona as características e a coluna alvo
 colunas_features = [
     'Tempo', 'Loudness', 'Popularity', 'Energy', 'Danceability',
     'Positiveness', 'Speechiness', 'Liveness', 'Acousticness',
@@ -51,17 +47,15 @@ coluna_alvo = 'emotion'
 df = df[colunas_features + [coluna_alvo]].dropna()
 print(f"Total após limpeza e seleção de colunas: {df.shape[0]} linhas e {df.shape[1]} colunas.")
 
-# ==============================================================================
-# 3. CONVERSÃO DE VARIÁVEIS CATEGÓRICAS (ENCODING)
-# ==============================================================================
-# 3.1 Converter 'Explicit' ('Yes'/'No') para números (1 e 0)
+# Conversão das variáveis
+# Converte Explicit para valores numéricos
 df['Explicit'] = df['Explicit'].map({'Yes': 1, 'No': 0})
 
-# 3.2 Separar entradas (X) e saída/alvo (y)
+# Separa entradas e saída
 X = df[colunas_features]
 y_texto = df[coluna_alvo]
 
-# 3.3 Converter as 6 emoções em texto para números inteiros (0 a 5)
+# Converte as emoções em números
 label_encoder = LabelEncoder()
 y = label_encoder.fit_transform(y_texto)
 
@@ -69,16 +63,13 @@ print("\nMapeamento das classes (LabelEncoder):")
 for indice, classe in enumerate(label_encoder.classes_):
     print(f"  {indice} ⇒ {classe}")
 
-# ==============================================================================
-# 4. DIVISÃO TREINO / TESTE (80/20) E AMOSTRAGEM ESTRATIFICADA
-# ==============================================================================
-# Separa 80% para treino e 20% para teste mantendo a mesma proporção de emoções (stratify=y)
+# Divisão treino/teste
+# Separa 80% para treino e 20% para teste
 X_train_full, X_test, y_train_full, y_test = train_test_split(
     X, y, test_size=0.20, random_state=42, stratify=y
 )
 
-# Reduz o conjunto de treino para 30.000 músicas mantendo a proporção das classes.
-# Isso evita que o cálculo de distância do K-NN demore muitos minutos no PC.
+# Usa uma amostra estratificada de 30.000 músicas
 X_train, _, y_train, _ = train_test_split(
     X_train_full, y_train_full, train_size=30000, random_state=42, stratify=y_train_full
 )
@@ -86,32 +77,23 @@ X_train, _, y_train, _ = train_test_split(
 print(f"\nTamanho do conjunto de Treino (amostra estratificada): {X_train.shape[0]} músicas")
 print(f"Tamanho do conjunto de Teste (20% originais): {X_test.shape[0]} músicas")
 
-# ==============================================================================
-# 5. PADRONIZAÇÃO DOS DADOS (ESSENCIAL PARA O K-NN)
-# ==============================================================================
+# Padronização dos dados
 scaler = StandardScaler()
 
-# Calcula média e desvio padrão APENAS no treino e transforma o treino
+# Ajusta o scaler com os dados de treino
 X_train_scaled = scaler.fit_transform(X_train)
 
-# Aplica a mesma régua (média/desvio do treino) nos dados de teste, sem vazar informação
+# Aplica o mesmo scaler aos dados de teste
 X_test_scaled = scaler.transform(X_test)
 
 print("\nPadronização concluída! Dados prontos para a Etapa de Modelagem.")
 
-# ==============================================================================
-# 6. MODELAGEM E TESTE DE HIPERPARÂMETROS (FASE 2 DO EDITAL + PONTO EXTRA)
-# ==============================================================================
+# Treinamento e teste de hiperparâmetros
 print("\n" + "=" * 60)
 print("INICIANDO TREINAMENTO E TESTE DE HIPERPARÂMETROS")
 print("=" * 60)
 
-# ------------------------------------------------------------------------------
-# 6.1 MODELO 1: K-NN (K-Nearest Neighbors)
-# Requisito do edital: testar diferentes valores de K (3, 5, 7) e métricas
-# de distância (Euclidiana vs. Manhattan).
-# IMPORTANTE: usamos X_train_scaled e X_test_scaled (dados padronizados)!
-# ------------------------------------------------------------------------------
+# Modelo 1: K-NN
 print("\n[1/3] Testando K-NN (K = 3, 5, 7 | Euclidiana vs. Manhattan)...")
 
 melhor_knn = None
@@ -136,12 +118,7 @@ for k in [3, 5, 7]:
 
 print(f"  >> Melhor K-NN selecionado: {melhor_desc_knn}")
 
-# ------------------------------------------------------------------------------
-# 6.2 MODELO 2: ÁRVORE DE DECISÃO (Decision Tree)
-# Requisito do edital: avaliar o impacto de max_depth para evitar overfitting.
-# IMPORTANTE: Árvores não precisam de padronização, mas funcionam igualmente bem
-# com X_train ou X_train_scaled. Usaremos X_train_scaled para manter o fluxo único.
-# ------------------------------------------------------------------------------
+# Modelo 2: Árvore de Decisão
 print("\n[2/3] Testando Árvore de Decisão (impacto de max_depth no overfitting)...")
 
 melhor_arvore = None
@@ -152,7 +129,7 @@ for profundidade in [5, 10, 15, None]:
     arvore = DecisionTreeClassifier(max_depth=profundidade, random_state=42)
     arvore.fit(X_train_scaled, y_train)
     
-    # Avaliamos no TREINO e no TESTE para demonstrar o overfitting quando max_depth=None
+    # Compara o desempenho no treino e no teste
     acc_treino = accuracy_score(y_train, arvore.predict(X_train_scaled))
     y_pred = arvore.predict(X_test_scaled)
     acc_teste = accuracy_score(y_test, y_pred)
@@ -168,11 +145,7 @@ for profundidade in [5, 10, 15, None]:
 
 print(f"  >> Melhor Árvore selecionada: {melhor_desc_arvore}")
 
-# ------------------------------------------------------------------------------
-# 6.3 MODELO 3 (EXTRA +1,0 PONTO): HistGradientBoostingClassifier
-# Algoritmo não visto em sala: cria várias árvores em sequência, onde cada
-# nova árvore tenta corrigir os erros cometidos pelas árvores anteriores.
-# ------------------------------------------------------------------------------
+# Modelo 3: HistGradientBoosting
 print("\n[3/3] Treinando Algoritmo Extra: HistGradientBoostingClassifier...")
 
 modelo_boosting = HistGradientBoostingClassifier(
@@ -189,18 +162,16 @@ f1_boost = f1_score(y_test, y_pred_boost, average='weighted')
 
 print(f"  HistGradientBoosting ⇒ Acurácia: {acc_boost:.4f} | F1-Score: {f1_boost:.4f}")
 
-# ==============================================================================
-# 7. AVALIAÇÃO CIENTÍFICA E MÉTRICAS (FASE 3 DO EDITAL - PESO 40%)
-# ==============================================================================
+# Avaliação dos modelos
 print("\n" + "=" * 60)
 print("AVALIAÇÃO FINAL DOS MODELOS NO CONJUNTO DE TESTE")
 print("=" * 60)
 
-# Cria pastas para salvar os gráficos e os arquivos do modelo treinado
+# Cria as pastas de saída
 os.makedirs("graficos", exist_ok=True)
 os.makedirs("artefatos", exist_ok=True)
 
-# Dicionário reunindo os 3 modelos finais para avaliação padronizada
+# Lista os modelos finais
 modelos_finais = [
     ("K-NN (Melhor)", melhor_knn, "matriz_knn.png"),
     ("Árvore de Decisão (Melhor)", melhor_arvore, "matriz_arvore.png"),
@@ -212,11 +183,11 @@ melhor_f1_geral = -1
 nome_campeao_geral = ""
 
 for nome, modelo, arquivo_png in modelos_finais:
-    # 1. Previsão da classe (0 a 5) e das probabilidades de cada classe (usada no AUC)
+    # Obtém as previsões e probabilidades
     y_pred = modelo.predict(X_test_scaled)
     y_proba = modelo.predict_proba(X_test_scaled)
 
-    # 2. Cálculo das 5 métricas obrigatórias (average='weighted' considera o desbalanceamento)
+    # Calcula as métricas ponderadas
     acc = accuracy_score(y_test, y_pred)
     prec = precision_score(y_test, y_pred, average='weighted', zero_division=0)
     rec = recall_score(y_test, y_pred, average='weighted', zero_division=0)
@@ -230,7 +201,7 @@ for nome, modelo, arquivo_png in modelos_finais:
     print(f"  - F1-Score : {f1:.4f}")
     print(f"  - AUC-ROC  : {auc:.4f}")
 
-    # 3. Geração e salvamento da Matriz de Confusão em PNG
+    # Gera a matriz de confusão
     cm = confusion_matrix(y_test, y_pred)
     disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=label_encoder.classes_)
 
@@ -242,15 +213,13 @@ for nome, modelo, arquivo_png in modelos_finais:
     plt.savefig(os.path.join("graficos", arquivo_png), dpi=150)
     plt.close(fig)
 
-    # 4. Guarda o melhor modelo geral para ir para a página web
+    # Seleciona o melhor modelo pelo F1
     if f1 > melhor_f1_geral:
         melhor_f1_geral = f1
         melhor_modelo_geral = modelo
         nome_campeao_geral = nome
 
-# ==============================================================================
-# 8. EXPORTAÇÃO DOS ARTEFATOS PARA A PÁGINA WEB (SEPARAÇÃO TREINO vs. DEPLOY)
-# ==============================================================================
+# Exportação dos artefatos
 print("\n" + "=" * 60)
 print(f"EXPORTANDO MODELO CAMPEÃO PARA A INTERFACE WEB: {nome_campeao_geral}")
 print("=" * 60)

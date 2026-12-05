@@ -2,9 +2,7 @@ import joblib
 import pandas as pd
 import streamlit as st
 
-# ==============================================================================
-# 1. CONFIGURAÇÃO DA PÁGINA WEB (STREAMLIT)
-# ==============================================================================
+# Configuração da página
 st.set_page_config(
     page_title="Classificador de Emoções - Spotify",
     page_icon="🎵",
@@ -17,9 +15,7 @@ st.write(
     "qual emoção a música transmite."
 )
 
-# ==============================================================================
-# 2. CARREGAMENTO DOS ARTEFATOS SALVOS PELO TREINAR.PY
-# ==============================================================================
+# Carrega os artefatos treinados
 @st.cache_resource
 def carregar_artefatos():
     modelo = joblib.load("artefatos/modelo_campeao.joblib")
@@ -30,9 +26,7 @@ def carregar_artefatos():
 
 modelo, scaler, label_encoder, colunas_features = carregar_artefatos()
 
-# ==============================================================================
-# 3. INTERFACE DE ENTRADA DO USUÁRIO (MODO SIMPLES E AVANÇADO)
-# ==============================================================================
+# Interface de entrada
 st.subheader("🎛️ Características da Música")
 
 modo = st.radio(
@@ -42,7 +36,7 @@ modo = st.radio(
     help="No modo Simples, apenas os atributos principais são exibidos; os demais assumem valores padrão."
 )
 
-# Valores padrão (medianas/referências do dataset original)
+# Valores padrão das características
 VALORES_PADRAO = {
     'Tempo': 120,
     'Loudness': -7.2,
@@ -69,7 +63,7 @@ if modo == "Simples":
         danceability = st.slider("Danceability (Dançabilidade)", min_value=0, max_value=100, value=VALORES_PADRAO['Danceability'])
         acousticness = st.slider("Acousticness (Acústica)", min_value=0, max_value=100, value=VALORES_PADRAO['Acousticness'])
 
-    # Atribui os valores padrão para as features ocultas neste modo
+    # Usa valores padrão para as características ocultas
     tempo = VALORES_PADRAO['Tempo']
     loudness = VALORES_PADRAO['Loudness']
     popularity = VALORES_PADRAO['Popularity']
@@ -97,18 +91,16 @@ else:
         instrumentalness = st.slider("Instrumentalness (Instrumental)", min_value=0, max_value=100, value=VALORES_PADRAO['Instrumentalness'])
         explicit_texto = st.selectbox("Explicit (Conteúdo explícito?)", options=["Não", "Sim"])
 
-# Converte a escolha "Não" / "Sim" para 0 e 1, igual fizemos no treinar.py
+# Converte a seleção para formato numérico
 explicit = 1 if explicit_texto == "Sim" else 0
 
-# Botão principal para disparar a classificação
+# Executa a classificação
 st.markdown("---")
 botao_prever = st.button("🔮 Classificar Emoção da Música", type="primary", use_container_width=True)
 
-# ==============================================================================
-# 4. PREDIÇÃO EM TEMPO REAL E EXIBIÇÃO DO RESULTADO NA TELA
-# ==============================================================================
+# Predição e resultado
 if botao_prever:
-    # 4.1 Monta um dicionário com os valores digitados na tela
+    # Monta os dados de entrada
     dados_entrada = {
         'Tempo': tempo,
         'Loudness': loudness,
@@ -123,21 +115,21 @@ if botao_prever:
         'Explicit': explicit
     }
 
-    # 4.2 Cria um DataFrame de 1 linha garantindo a EXATA ordem das colunas do treino
+    # Mantém a mesma ordem de colunas usada no treinamento
     df_entrada = pd.DataFrame([dados_entrada])[colunas_features]
 
-    # 4.3 Padroniza os dados usando a régua salva no treino (NUNCA usar fit_transform aqui)
+    # Padroniza os dados com o scaler treinado
     entrada_padronizada = scaler.transform(df_entrada)
 
-    # 4.4 Faz a predição da classe (0 a 5) e das probabilidades de cada emoção
+    # Obtém a classe e as probabilidades
     classe_prevista_num = modelo.predict(entrada_padronizada)[0]
     probabilidades = modelo.predict_proba(entrada_padronizada)[0]
 
-    # 4.5 Traduz o número previsto de volta para o texto da emoção (ex: 'joy')
+    # Converte o índice previsto para o nome da emoção
     emocao_prevista = label_encoder.inverse_transform([classe_prevista_num])[0]
     confianca = probabilidades[classe_prevista_num] * 100
 
-    # Mapa simples de emojis e tradução para deixar a interface mais amigável
+    # Tradução visual das emoções
     mapa_visual = {
         'joy': ('😄 Alegria (Joy)', '#2ecc71'),
         'sadness': ('😢 Tristeza (Sadness)', '#3498db'),
@@ -148,11 +140,11 @@ if botao_prever:
     }
     rotulo_bonito, _ = mapa_visual.get(emocao_prevista, (emocao_prevista, '#333'))
 
-    # 4.6 Exibe o resultado principal em destaque
+    # Exibe o resultado principal
     st.subheader("🎯 Resultado da Classificação")
     st.success(f"**Emoção Predita:** {rotulo_bonito}  \n**Confiança do modelo:** {confianca:.1f}%")
 
-    # 4.7 Monta e exibe o gráfico de barras com as probabilidades das 6 emoções
+    # Exibe as probabilidades por emoção
     st.write("📊 **Distribuição de Probabilidades por Emoção (%):**")
     df_probs = pd.DataFrame({
         'Emoção': label_encoder.classes_,

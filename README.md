@@ -75,7 +75,7 @@ O projeto é dividido em duas etapas principais: treinamento e utilização do m
 ### 1. Clonar o repositório
 
 ```bash
-git clone https://github.com/SEU-USUARIO/spotify-emotion-classifier.git
+git clone https://github.com/PedroVilelaPera/spotify-emotion-classifier
 cd spotify-emotion-classifier
 ```
 
